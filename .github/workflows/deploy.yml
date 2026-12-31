@@ -1,4 +1,5 @@
 name: Deploy portfolio to GitHub Pages
+# Deployment retry after enabling Pages in repository settings
 on:
   push:
     branches: [main]
