@@ -10,7 +10,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const MODEL_URL = (window.location.pathname.startsWith("/Protfoilio-") ? "/Protfoilio-/" : "/") +
   "models/harish-character.glb";
-const stage = document.querySelector(".portrait");
+const stage = document.querySelector("#characterStage");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isMobile = window.matchMedia("(max-width: 920px)").matches;
 
@@ -60,27 +60,16 @@ async function fetchModelBuffer(onProgress) {
 function init() {
   // Replace the CSS-drawn person/engine with the real 3D character;
   // keep planet/orbit/caption as the backdrop.
-  stage.querySelectorAll(".person,.engine").forEach((el) => { el.style.display = "none"; });
-  if (getComputedStyle(stage).position === "static") stage.style.position = "relative";
+  
 
   const canvas = document.createElement("canvas");
   canvas.id = "characterCanvas";
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;z-index:2;display:block";
   stage.appendChild(canvas);
 
-  const bar = document.createElement("div");
-  bar.style.cssText = "position:absolute;left:6%;bottom:9%;z-index:3;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
-  const waveBtn = document.createElement("button");
-  waveBtn.type = "button";
-  waveBtn.textContent = "WAVE HELLO";
-  waveBtn.disabled = true;
-  waveBtn.style.cssText = "background:#79182e;color:#f2f1ef;border:1px solid #a52a48;padding:10px 16px;font:10px 'DM Mono',monospace;letter-spacing:.1em;cursor:pointer";
-  const statusEl = document.createElement("span");
-  statusEl.style.cssText = "color:#999;font:10px 'DM Mono',monospace;letter-spacing:.08em";
-  statusEl.textContent = "Loading 3D character…";
-  bar.append(waveBtn, statusEl);
-  stage.appendChild(bar);
-  const setStatus = (t) => { statusEl.textContent = t; };
+  const waveBtn = document.querySelector("#waveBtn");
+  const statusEl = document.querySelector("#charStatus");
+  const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
 
   let renderer;
   try {
@@ -151,11 +140,11 @@ function init() {
 
   waveBtn.addEventListener("click", playWave);
   if (!reducedMotion && window.matchMedia("(pointer: fine)").matches) {
-    stage.addEventListener("pointermove", (e) => {
+    window.addEventListener("pointermove", (e) => {
       const r = stage.getBoundingClientRect();
       targetRotY = ((e.clientX - r.left) / r.width - 0.5) * 0.55;
     });
-    stage.addEventListener("pointerleave", () => { targetRotY = 0; });
+    window.addEventListener("pointerleave", () => { targetRotY = 0; });
   }
 
   function resize() {
@@ -210,6 +199,18 @@ function init() {
       };
       idleAction = find("Idle_Breathing");
       waveAction = find("Wave_Gesture");
+      const actions = {};
+      ["Idle_Breathing","Wave_Gesture","Engineer_Inspection","Creative_Work","Confident_Presentation"].forEach((n)=>{ const a=find(n); if(a) actions[n]=a; });
+      let current = idleAction;
+      window.addEventListener("pose", (e) => {
+        const next = actions[e.detail];
+        if (!next || next === current) return;
+        if (e.detail === "Wave_Gesture") { playWave(); current = idleAction; return; }
+        if (current) current.fadeOut(0.45);
+        next.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.45).play();
+        current = next;
+        setStatus("Pose: " + e.detail.replace(/_/g, " "));
+      });
       mixer.addEventListener("finished", (e) => {
         if (waveAction && e.action === waveAction) {
           waveAction.fadeOut(0.4);
@@ -227,12 +228,5 @@ function init() {
     }
   }
 
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) { io.disconnect(); load(); }
-    }, { rootMargin: "200px" });
-    io.observe(stage);
-  } else {
-    load();
-  }
+  load();
 }
