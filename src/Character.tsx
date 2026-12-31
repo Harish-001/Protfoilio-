@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
    inflated here to the exact original GLB bytes before parsing).
    Replacing it with a raw binary GLB later needs no code change. */
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/harish-character.glb`;
+const MODEL_URL = `${window.location.pathname.startsWith('/Protfoilio-') ? '/Protfoilio-/' : '/'}models/harish-character.glb`;
 
 async function fetchModelBuffer(onProgress: (pct: number) => void): Promise<ArrayBuffer> {
   const res = await fetch(MODEL_URL);
