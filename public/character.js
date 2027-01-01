@@ -8,8 +8,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const MODEL_URL = (window.location.pathname.startsWith("/Protfoilio-") ? "/Protfoilio-/" : "/") +
-  "models/harish-character.glb";
+// Works on GitHub Pages (dist: models/), Netlify repo-root
+// (public/models/) and a local static server.
+const MODEL_URLS = [
+  "models/harish-character.glb",
+  "public/models/harish-character.glb",
+  "/Protfoilio-/models/harish-character.glb",
+];
 const stage = document.querySelector("#characterStage");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isMobile = window.matchMedia("(max-width: 920px)").matches;
@@ -17,8 +22,14 @@ const isMobile = window.matchMedia("(max-width: 920px)").matches;
 if (stage) init();
 
 async function fetchModelBuffer(onProgress) {
-  const res = await fetch(MODEL_URL);
-  if (!res.ok) throw new Error("Model request failed: " + res.status);
+  let res = null;
+  for (const url of MODEL_URLS) {
+    try {
+      const attempt = await fetch(url);
+      if (attempt.ok) { res = attempt; break; }
+    } catch (e) { /* try the next deployment path */ }
+  }
+  if (!res) throw new Error("Model request failed on all paths");
   const total = Number(res.headers.get("content-length")) || 0;
   let buffer;
   if (res.body && res.body.getReader) {
@@ -69,7 +80,10 @@ function init() {
 
   const waveBtn = document.querySelector("#waveBtn");
   const statusEl = document.querySelector("#charStatus");
-  const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
+  const setStatus = (t) => {
+    if (statusEl) statusEl.textContent = t;
+    stage.dataset.status = t;
+  };
 
   let renderer;
   try {
@@ -127,10 +141,12 @@ function init() {
     if (!idleAction) return;
     idleAction.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(fade).play();
     waving = false;
+    stage.dataset.pose = "Idle_Breathing";
   }
   function playWave() {
     if (!waveAction || waving) return;
     waving = true;
+    stage.dataset.pose = "Wave_Gesture";
     waveAction.reset().setLoop(THREE.LoopOnce, 1);
     waveAction.clampWhenFinished = true;
     if (idleAction) idleAction.fadeOut(0.3);
@@ -209,6 +225,7 @@ function init() {
         if (current) current.fadeOut(0.45);
         next.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.45).play();
         current = next;
+        stage.dataset.pose = e.detail;
         setStatus("Pose: " + e.detail.replace(/_/g, " "));
       });
       mixer.addEventListener("finished", (e) => {
@@ -218,10 +235,23 @@ function init() {
           setStatus("Idle — breathing");
         }
       });
+      stage.dataset.loaded = "true";
+      stage.dataset.animations = gltf.animations.map((a) => a.name).join(",");
       if (idleAction) playIdle(0.2);
+      // If the visitor scrolled before the model finished loading,
+      // apply the current section's pose now instead of staying idle.
+      const sectionPose = {
+        about: "Confident_Presentation",
+        what: "Engineer_Inspection",
+        experience: "Confident_Presentation",
+        work: "Creative_Work",
+      }[document.body.dataset.section];
+      if (sectionPose && actions[sectionPose]) {
+        window.dispatchEvent(new CustomEvent("pose", { detail: sectionPose }));
+      }
       waveBtn.disabled = !waveAction;
       setStatus(waveAction ? "Idle — breathing. Tap “Wave hello”." : "Character loaded.");
-      if (!reducedMotion && waveAction) window.setTimeout(playWave, 1400);
+      if (!reducedMotion && waveAction && !sectionPose) window.setTimeout(playWave, 1400);
     } catch (err) {
       console.error("Character load failed", err);
       setStatus("3D character could not load — the rest of the portfolio still works.");
